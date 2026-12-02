@@ -38,9 +38,9 @@ export function apply({ ctx, width, height, s, params, intensity, photoSeed }) {
       const r = sd[i],
         g = sd[i + 1],
         b = sd[i + 2];
-      let nr = r,
-        ng = g,
-        nb = b;
+      let nr;
+      let ng = g;
+      let nb;
 
       if (type === 0) {
         // Swap R ↔ B
