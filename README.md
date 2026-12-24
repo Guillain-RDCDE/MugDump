@@ -58,6 +58,7 @@ Everything works **per-photo** or **globally** across your whole 30-photo roll, 
 - **Analogue Pocket** SD detection (`Memories/Save States`, openFPGA `Saves/<core>`) — Chrome/Edge or desktop app
 - Delete saves off the SD card from the picker (per-save **✕**, with confirm)
 - Save & reload your work as a `.gbcp` project
+- The grid follows the **camera's own album**, in its order. Photos deleted on the camera but still in the save sit in their own section, **Deleted, recoverable**
 
 **Palettes**
 - 100+ palettes — DMG, GBC, SGB and Lospec community packs, grouped by category
@@ -73,6 +74,7 @@ Everything works **per-photo** or **globally** across your whole 30-photo roll, 
 
 **Export**
 - Batch **PNG** at any scale · animated **GIF** builder (reorder, per-frame palette, loop/bounce) · 30-photo **contact sheet**
+- Exports write the album; tick **Include deleted photos** to add the recoverable ones
 
 ### Keyboard shortcuts
 
@@ -109,7 +111,10 @@ Quality checks: `npm run check` (ESLint + Prettier + unit tests), `npm run test:
 Game Boy Camera SRAM is exactly 128 KB. Photos start at offset `0x2000`, in 30 slots
 of `0x1000` bytes; each is a 128×112 image stored as 2-bits-per-pixel Game Boy tiles
 (16×14 tiles, 16 bytes each). Every pixel is a value 0–3 mapped onto the four colours
-of your palette. `.srm` files are the same SRAM under RetroArch's name. An Analogue
+of your palette. The camera keeps a small index at `0x11B2`: one byte per slot, holding the
+number it shows for that photo, or `0xFF` once the photo is deleted. MugDump checks its
+checksums, falls back on the backup copy, and shows every filled slot in slot order when
+neither is valid (`src/core/photo-index.js`). `.srm` files are the same SRAM under RetroArch's name. An Analogue
 Pocket `.sta` savestate embeds that SRAM in a larger blob; MugDump finds it through the
 camera's management block (`src/core/savestate.js`).
 
@@ -123,7 +128,7 @@ and the Electron shell loads that same output.
 src/
   main.js          entry point: wires every module at startup
   index.html       the single page, shared by web and desktop
-  core/            pure logic, no DOM — decoder, savestates, GIF, colours, palette files
+  core/            pure logic, no DOM — decoder, photo index, savestates, GIF, colours, palette files
   data/            static data — palettes, border frames, effect definitions
   app/             state, effective settings, undo, file loading, custom-palette store
   render/          canvas pipeline — photo + border, transforms, tone, effects/ (one file each)
@@ -146,4 +151,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the development workflow.
 
 ---
 
-<sub>A fork of [DMG DarkRoom](https://github.com/clickysteve/dmg-darkroom) by clickysteve. SRAM format research: [AntonioND/gbcam2png](https://github.com/AntonioND/gbcam2png) & the [Game Boy Camera Club](https://gameboycameraclub.com). Palettes: [The Cutting Room Floor](https://tcrf.net/Notes:Game_Boy_Color_Bootstrap_ROM) and [Lospec](https://lospec.com). Border frames: [RomanObaraz/gb-cam-lab](https://github.com/RomanObaraz/gb-cam-lab).</sub>
+<sub>A fork of [DMG DarkRoom](https://github.com/clickysteve/dmg-darkroom) by clickysteve. SRAM format research: [AntonioND/gbcam2png](https://github.com/AntonioND/gbcam2png) & the [Game Boy Camera Club](https://gameboycameraclub.com). Photo index: [Raphaël Boichot](https://github.com/Raphael-Boichot/Inject-pictures-in-your-Game-Boy-Camera-saves). Palettes: [The Cutting Room Floor](https://tcrf.net/Notes:Game_Boy_Color_Bootstrap_ROM) and [Lospec](https://lospec.com). Border frames: [RomanObaraz/gb-cam-lab](https://github.com/RomanObaraz/gb-cam-lab).</sub>

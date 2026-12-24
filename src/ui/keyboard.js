@@ -1,3 +1,4 @@
+import { photoIndicesInOrder } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { performUndo } from '../app/undo.js';
 import { applyTransformAction } from '../render/transform.js';
@@ -8,6 +9,25 @@ import { exitGifMode, toggleGifSelection } from './gif-builder.js';
 import { _repaintAfterTransform, deselectAll, selectPhoto } from './grid.js';
 import { closePresentation, openPresentation, presentationStep } from './presentation.js';
 import { enterGridMode, enterSoloMode, soloStep } from './solo-view.js';
+
+/**
+ * The photo above or below `index` on screen. Measured on the slots, since a section
+ * heading can cut a row short; past the edge, the first or last photo.
+ */
+function photoInNextRow(indices, index, up) {
+  const slotOf = (i) => dom.photoGrid.querySelector(`[data-index="${i}"]`);
+  const cur = slotOf(index);
+  const rows = indices
+    .map((i) => ({ i, el: slotOf(i) }))
+    .filter(({ el }) => (up ? el.offsetTop < cur.offsetTop : el.offsetTop > cur.offsetTop));
+  if (rows.length === 0) return up ? indices[0] : indices[indices.length - 1];
+  const tops = rows.map(({ el }) => el.offsetTop);
+  const top = up ? Math.max(...tops) : Math.min(...tops);
+  const distance = ({ el }) => Math.abs(el.offsetLeft - cur.offsetLeft);
+  return rows
+    .filter(({ el }) => el.offsetTop === top)
+    .reduce((best, slot) => (distance(slot) < distance(best) ? slot : best)).i;
+}
 
 // ── Keyboard navigation ────────────────────────────────────────────────────────
 
@@ -149,7 +169,7 @@ export function setupKeyboard() {
 
     if (state.viewMode === 'grid' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       e.preventDefault();
-      const filled = state.photos.map((p, i) => i).filter((i) => !state.photos[i].isEmpty);
+      const filled = photoIndicesInOrder();
       if (filled.length === 0) return;
       const cur = state.selectedIndex ?? -1;
       const idx = filled.indexOf(cur);
@@ -168,19 +188,9 @@ export function setupKeyboard() {
 
     if (state.viewMode === 'grid' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
       e.preventDefault();
-      const all = state.photos.map((p, i) => i).filter((i) => !state.photos[i].isEmpty);
+      const all = photoIndicesInOrder();
       if (all.length === 0) return;
-      const cur = state.selectedIndex ?? all[0];
-      const curPos = all.indexOf(cur);
-      const cols = Math.max(
-        1,
-        Math.round(
-          dom.photoGrid.offsetWidth /
-            (dom.photoGrid.querySelector('.photo-slot')?.offsetWidth || 140),
-        ),
-      );
-      const step = e.key === 'ArrowUp' ? -cols : cols;
-      const next = all[Math.max(0, Math.min(all.length - 1, curPos + step))];
+      const next = photoInNextRow(all, state.selectedIndex ?? all[0], e.key === 'ArrowUp');
       selectPhoto(next);
       dom.photoGrid
         .querySelector(`[data-index="${next}"]`)

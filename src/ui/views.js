@@ -15,6 +15,8 @@ export function resetToWelcome() {
   state.sav = null;
   state.photos = [];
   state.activeCount = 0;
+  state.photoIndexSource = null;
+  state.includeDeleted = false;
   state.filename = null;
   state.filePath = null;
   state.selectedIndex = null;

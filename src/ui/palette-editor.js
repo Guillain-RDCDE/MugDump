@@ -5,6 +5,7 @@ import {
   refreshCustomPalettes,
   saveCustomPalettesToStorage,
 } from '../app/palette-store.js';
+import { firstPhotoIndex } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { sortByBrightness } from '../core/color.js';
 import { encodeGbpFile, encodePalFile, parseGbpFile, parsePalFile } from '../core/palette-files.js';
@@ -141,8 +142,7 @@ function updatePalettePreview() {
   const previewPalette = { colors };
 
   // Use selected photo, or first non-empty photo; render at 2× into 256×224 canvas
-  const idx =
-    state.selectedIndex !== null ? state.selectedIndex : state.photos.findIndex((p) => !p.isEmpty);
+  const idx = state.selectedIndex !== null ? state.selectedIndex : firstPhotoIndex();
 
   if (idx >= 0 && state.photos[idx] && !state.photos[idx].isEmpty) {
     renderToCanvas(ctx, state.photos[idx].pixels, previewPalette, 2);

@@ -2,6 +2,7 @@ import { PALETTES } from '../data/palettes/index.js';
 import { api } from '../platform/index.js';
 import { loadSavFile, reloadSav } from '../app/open-file.js';
 import { setScopedSetting } from '../app/settings.js';
+import { photoIndicesInOrder } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { pushUndo } from '../app/undo.js';
 import {
@@ -15,6 +16,7 @@ import {
 import { openProject, saveProject } from '../features/project.js';
 import { applyTransformAction } from '../render/transform.js';
 import { dom } from './dom.js';
+import { setupIncludeDeleted } from './deleted-photos.js';
 import { copyEffects, pasteEffects } from './effects-clipboard.js';
 import { resetEffects, setSectionEnabled } from './effects-actions.js';
 import { setExportFormat, setExportScale, updateCustomSizeDisplay } from './export-panel.js';
@@ -208,15 +210,14 @@ export function wireButtons() {
   document.getElementById('btn-export-gif').addEventListener('click', exportGif);
   document.getElementById('btn-contact-sheet')?.addEventListener('click', exportContactSheet);
 
+  setupIncludeDeleted();
+
   // Clear Edits button
   document.getElementById('btn-reset-all')?.addEventListener('click', clearEdits);
 
   // Select All button
   document.getElementById('btn-select-all')?.addEventListener('click', () => {
-    state.selectedPhotos.clear();
-    state.photos.forEach((p) => {
-      if (!p.isEmpty) state.selectedPhotos.add(p.index);
-    });
+    state.selectedPhotos = new Set(photoIndicesInOrder());
     state.selectedIndex = [...state.selectedPhotos][0] ?? null;
     state.lastSelectedIndex = state.selectedIndex;
     dom.photoGrid

@@ -188,6 +188,13 @@
             outline: none;
           "
         />
+        <label
+          class="filter-scope-label"
+          title="Albums hold the photos the camera lists; tick to add the deleted ones still in each savestate"
+        >
+          <input type="checkbox" id="album-include-deleted" />
+          Include deleted photos in the albums
+        </label>
 
         <div class="onboard">
           <div class="onboard-title">Getting started</div>
@@ -263,14 +270,14 @@
             <button
               id="btn-export-all-grid"
               class="btn btn-ghost btn-sm file-only grid-action-item"
-              title="Export every photo as a PNG (in one go)"
+              title="Export every photo of the album as a PNG (in one go)"
             >
               Export All…
             </button>
             <button
               id="btn-contact-sheet"
               class="btn btn-ghost btn-sm file-only grid-action-item"
-              title="Export all photos as a contact sheet"
+              title="Export the album as a contact sheet"
             >
               Export Contact Sheet…
             </button>
@@ -644,6 +651,14 @@
               <button id="btn-export-all" class="btn btn-secondary btn-full">
                 Export All Photos
               </button>
+              <label
+                id="include-deleted-row"
+                class="filter-scope-label hidden"
+                title="Export All and the contact sheet write the camera's album; tick to add the deleted photos still in the save"
+              >
+                <input type="checkbox" class="include-deleted-check" />
+                Include deleted photos
+              </label>
             </div>
           </div>
           <!-- /export-controls -->

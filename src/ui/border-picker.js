@@ -1,5 +1,6 @@
 import { PHOTO_HEIGHT, PHOTO_WIDTH, renderToCanvas } from '../core/gbcam.js';
 import { getEffectiveSettings, setScopedSetting } from '../app/settings.js';
+import { firstPhotoIndex } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { pushUndo } from '../app/undo.js';
 import { BORDER_FRAMES } from '../data/border-frames.js';
@@ -47,9 +48,7 @@ function showBorderPreview(borderId, anchorEl) {
   if (state.photos && state.photos.length) {
     const sel = state.selectedIndex;
     const idx =
-      sel != null && state.photos[sel] && !state.photos[sel].isEmpty
-        ? sel
-        : state.photos.findIndex((p) => !p.isEmpty);
+      sel != null && state.photos[sel] && !state.photos[sel].isEmpty ? sel : firstPhotoIndex();
     if (idx >= 0 && state.photos[idx] && !state.photos[idx].isEmpty) photo = state.photos[idx];
   }
   if (photo && photo.pixels) {

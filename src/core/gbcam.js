@@ -27,6 +27,7 @@
  */
 
 import { hexToRgb } from './color.js';
+import { orderPhotos, readPhotoIndex } from './photo-index.js';
 
 export const PHOTO_WIDTH = 128;
 export const PHOTO_HEIGHT = 112;
@@ -50,6 +51,10 @@ const PHOTO_DATA_OFFSET = 0x2000; // Start of photo data in SRAM
 
 /** Share of identical bytes above which a slot is considered empty. */
 const EMPTY_THRESHOLD = 0.96;
+/** With a valid index: most stray bytes a slot without photo may hold (one tile's worth). */
+const BLANK_STRAY_BYTES = BYTES_PER_TILE;
+/** "Magic" in the information block the camera writes next to every photo. */
+const SLOT_INFO_MAGIC_OFFSET = 0xf55;
 
 const slotOffset = (photoIndex) => PHOTO_DATA_OFFSET + photoIndex * SLOT_SIZE;
 
@@ -94,45 +99,99 @@ export function decodePhoto(sav, photoIndex) {
   return pixels;
 }
 
-/**
- * Heuristic empty-slot detection: if more than 96% of the image bytes share a
- * single value (typically 0x00 or 0xFF) the slot holds no photo. Real photos
- * always mix the four shades.
- */
-export function isPhotoEmpty(sav, photoIndex) {
+/** How many image bytes of a slot share its most frequent value. */
+function dominantByteCount(sav, photoIndex) {
   const offset = slotOffset(photoIndex);
   const freq = new Uint32Array(256);
   for (let i = 0; i < BYTES_PER_PHOTO; i++) freq[sav[offset + i]]++;
   let dominant = 0;
   for (let i = 0; i < 256; i++) if (freq[i] > dominant) dominant = freq[i];
-  return dominant / BYTES_PER_PHOTO > EMPTY_THRESHOLD;
+  return dominant;
 }
 
 /**
- * Parse a whole SRAM image.
+ * Heuristic empty-slot detection, for a slot nothing else tells about (no valid photo
+ * index, no information block): if more than 96% of the image bytes share a single
+ * value (typically 0x00 or 0xFF) the slot is taken as empty, which a very dark or
+ * very bright photo can be mistaken for.
+ */
+export function isPhotoEmpty(sav, photoIndex) {
+  return dominantByteCount(sav, photoIndex) / BYTES_PER_PHOTO > EMPTY_THRESHOLD;
+}
+
+/** True when the camera's information block is present in the slot. */
+function hasSlotInfo(sav, photoIndex) {
+  const at = slotOffset(photoIndex) + SLOT_INFO_MAGIC_OFFSET;
+  return String.fromCharCode(...sav.subarray(at, at + 5)) === 'Magic';
+}
+
+/** True when the picture of a slot is all zeros, as the camera leaves a cleared slot. */
+function isSlotCleared(sav, photoIndex) {
+  const offset = slotOffset(photoIndex);
+  return sav.subarray(offset, offset + BYTES_PER_PHOTO).every((byte) => byte === 0);
+}
+
+/**
+ * Status of a slot, see photo-index.js.
+ * @param {Uint8Array} sav
+ * @param {number} photoIndex
+ * @param {ReturnType<typeof readPhotoIndex>} index
+ * @returns {import('./photo-index.js').PhotoStatus}
+ */
+function slotStatus(sav, photoIndex, index) {
+  const listed = index !== null && index.numbers[photoIndex] !== null;
+  if (hasSlotInfo(sav, photoIndex)) {
+    // The camera wrote this slot, so even a nearly plain picture is a photo. It also
+    // writes the block in the slots it clears, but those are all zeros.
+    if (listed) return 'album';
+    if (isSlotCleared(sav, photoIndex)) return 'empty';
+    return index ? 'deleted' : 'album';
+  }
+  // No information block: only the bytes of the picture can tell.
+  if (!index) return isPhotoEmpty(sav, photoIndex) ? 'empty' : 'album';
+  const blank = BYTES_PER_PHOTO - dominantByteCount(sav, photoIndex) <= BLANK_STRAY_BYTES;
+  if (listed) return blank ? 'missing' : 'album';
+  return blank ? 'empty' : 'deleted';
+}
+
+/**
+ * Parse a whole SRAM image. `photos` is in slot order, whatever the camera's
+ * numbering (see orderPhotos()); `activeCount` counts every picture found,
+ * deleted ones included; `index` says how the photo index was read, if it was.
  * @param {ArrayBuffer|Uint8Array} data
- * @returns {{ photos: Array<{index:number, pixels:Uint8Array|null, isEmpty:boolean}>, activeCount:number, sav:Uint8Array }}
+ * @returns {{ photos: import('./photo-index.js').Photo[], activeCount: number,
+ *             index: 'primary'|'backup'|null, sav: Uint8Array }}
  */
 export function parseSav(data) {
   const sav = data instanceof Uint8Array ? data : new Uint8Array(data);
   if (sav.length !== SRAM_SIZE) {
     console.warn(`[GBCam] Unexpected SRAM size: ${sav.length} (expected ${SRAM_SIZE})`);
   }
+  const index = readPhotoIndex(sav);
   const photos = [];
   for (let i = 0; i < PHOTO_COUNT; i++) {
-    const empty = isPhotoEmpty(sav, i);
-    photos.push({ index: i, pixels: empty ? null : decodePhoto(sav, i), isEmpty: empty });
+    const status = slotStatus(sav, i, index);
+    const isEmpty = status === 'empty' || status === 'missing';
+    photos.push({
+      index: i,
+      pixels: isEmpty ? null : decodePhoto(sav, i),
+      isEmpty,
+      status,
+      number: index ? index.numbers[i] : status === 'album' ? i + 1 : null,
+    });
   }
   const activeCount = photos.filter((p) => !p.isEmpty).length;
-  return { photos, activeCount, sav };
+  return {
+    photos,
+    activeCount,
+    index: index ? (index.fromBackup ? 'backup' : 'primary') : null,
+    sav,
+  };
 }
 
-/** Pixel indices of the first non-empty slot, or null when the save holds no photo. */
+/** Pixel indices of the first photo in display order, or null when the save holds none. */
 export function decodeFirstPhoto(sav) {
-  for (let i = 0; i < PHOTO_COUNT; i++) {
-    if (!isPhotoEmpty(sav, i)) return decodePhoto(sav, i);
-  }
-  return null;
+  return orderPhotos(parseSav(sav).photos).find((p) => !p.isEmpty)?.pixels ?? null;
 }
 
 /**

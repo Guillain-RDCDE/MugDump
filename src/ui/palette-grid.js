@@ -1,6 +1,7 @@
 import { STORAGE_KEYS, readJson, readString, writeJson, writeString } from '../app/storage.js';
 import { PALETTES } from '../data/palettes/index.js';
 import { PHOTO_HEIGHT, PHOTO_WIDTH, renderToCanvas } from '../core/gbcam.js';
+import { firstPhotoIndex } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { PAL_GROUP_LABELS, PAL_GROUP_ORDER } from '../data/palette-groups.js';
 import { isFavPalette, toggleFavPalette } from './fav-palettes.js';
@@ -64,8 +65,7 @@ async function buildPaletteGrid() {
   list.innerHTML = '<p style="color:var(--text-3);font-size:12px;padding:8px;">Rendering…</p>';
 
   // Use selected photo, or first non-empty one
-  const photoIdx =
-    state.selectedIndex !== null ? state.selectedIndex : state.photos.findIndex((p) => !p.isEmpty);
+  const photoIdx = state.selectedIndex !== null ? state.selectedIndex : firstPhotoIndex();
   const photo = photoIdx >= 0 && !state.photos[photoIdx]?.isEmpty ? state.photos[photoIdx] : null;
 
   await new Promise((r) => requestAnimationFrame(r));

@@ -7,6 +7,8 @@ export const state = {
   sav: null, // raw Uint8Array of the loaded .sav
   photos: [], // parsed photo objects from parseSav
   activeCount: 0,
+  photoIndexSource: null, // how the camera's photo index was read: 'primary' | 'backup' | null
+  includeDeleted: false, // whole-roll exports also write the deleted photos
   filename: null,
   filePath: null,
   selectedIndex: null, // currently selected photo index (0–29)

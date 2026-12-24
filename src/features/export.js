@@ -2,6 +2,7 @@ import { bounceSequence, encodeGif } from '../core/gif.js';
 import { paletteToRGB } from '../core/color.js';
 import { PALETTES } from '../data/palettes/index.js';
 import { PHOTO_HEIGHT, PHOTO_WIDTH, parseSav } from '../core/gbcam.js';
+import { countDeleted, photoFileTag, photoLabel, photosToExport } from '../core/photo-index.js';
 import { api } from '../platform/index.js';
 import { pickSaveFiles } from '../platform/pick-files.js';
 import { getEffectiveSettings } from '../app/settings.js';
@@ -39,18 +40,23 @@ export async function exportSinglePng() {
   const filterTag = effExp.activeFilters.size > 0 ? `_${[...effExp.activeFilters].join('+')}` : '';
   const scaleTag =
     state.exportScale === 'custom' ? `${getExportDimensions().width}px` : `${state.exportScale}x`;
-  const defaultName = `gbcam_${String(index + 1).padStart(2, '0')}_${effExp.palette.id}_${scaleTag}${filterTag}.png`;
+  const defaultName = `gbcam_${photoFileTag(photo)}_${effExp.palette.id}_${scaleTag}${filterTag}.png`;
 
   const saved = await api.savePng(dataUrl, defaultName);
   if (saved) showToast(`Saved: ${typeof saved === 'string' ? saved.split('/').pop() : saved}`);
 }
 
+/** " (3 deleted left out)" when a whole-roll export skips deleted photos, else nothing. */
+function leftOutNote(count = state.includeDeleted ? 0 : countDeleted(state.photos)) {
+  return count > 0 ? ` (${count} deleted left out)` : '';
+}
+
 // ── Export: batch PNG ────────────────────────────────────────────────────────
 
 export async function exportBatchPng() {
-  const photos = state.photos.filter((p) => !p.isEmpty);
+  const photos = photosToExport(state.photos, state.includeDeleted);
   if (photos.length === 0) {
-    showToast('No photos to export');
+    showToast(`No photos to export${leftOutNote()}`);
     return;
   }
 
@@ -71,12 +77,12 @@ export async function exportBatchPng() {
     const dataUrl = canvas.toDataURL('image/png');
     const batchFilterTag =
       effBatch.activeFilters.size > 0 ? `_${[...effBatch.activeFilters].join('+')}` : '';
-    const name = `gbcam_${String(photo.index + 1).padStart(2, '0')}_${effBatch.palette.id}_${scaleTag}${batchFilterTag}.png`;
+    const name = `gbcam_${photoFileTag(photo)}_${effBatch.palette.id}_${scaleTag}${batchFilterTag}.png`;
     batch.push({ dataUrl, name });
   }
 
   const result = await api.savePngBatch(batch);
-  if (result) showToast(`Exported ${result.count} photos`);
+  if (result) showToast(`Exported ${result.count} photos${leftOutNote()}`);
 }
 
 // ── Export: dated albums from savestates ─────────────────────────────────────
@@ -105,10 +111,12 @@ export async function exportSavestateAlbums() {
   showToast(`Developing ${files.length} file${files.length !== 1 ? 's' : ''}…`);
   await new Promise((r) => setTimeout(r, 0)); // let the toast paint before the heavy loop
 
+  const includeDeleted = !!document.getElementById('album-include-deleted')?.checked;
   const used = new Set();
   const batch = [];
   let albums = 0,
-    skipped = 0;
+    skipped = 0,
+    deletedLeftOut = 0;
 
   for (const file of files) {
     let buffer;
@@ -123,27 +131,31 @@ export async function exportSavestateAlbums() {
       skipped++;
       continue;
     }
-    const nonEmpty = parseSav(cam).photos.filter((p) => !p.isEmpty);
-    if (!nonEmpty.length) {
+    const { photos } = parseSav(cam);
+    const wanted = photosToExport(photos, includeDeleted);
+    if (!includeDeleted) deletedLeftOut += countDeleted(photos);
+    if (!wanted.length) {
       skipped++;
       continue;
     }
 
     const folder = albumFolderName(file.name, used);
     albums++;
-    nonEmpty.forEach((photo, i) => {
+    wanted.forEach((photo, i) => {
+      // Album photos come first, so their position is a gapless 01, 02, 03…
+      const tag = photo.status === 'deleted' ? photoFileTag(photo) : String(i + 1).padStart(2, '0');
       const canvas = document.createElement('canvas');
       const ctx = canvas.getContext('2d');
       renderPhotoComplete(ctx, photo, eff, scale, photo.index, { forExport: true });
       batch.push({
         dataUrl: canvas.toDataURL('image/png'),
-        name: `${folder}/${folder}_${String(i + 1).padStart(2, '0')}.png`,
+        name: `${folder}/${folder}_${tag}.png`,
       });
     });
   }
 
   if (!batch.length) {
-    showToast('No Game Boy Camera photos found in those files');
+    showToast(`No Game Boy Camera photos found in those files${leftOutNote(deletedLeftOut)}`);
     return;
   }
 
@@ -151,7 +163,8 @@ export async function exportSavestateAlbums() {
   if (result) {
     showToast(
       `${batch.length} photo${batch.length !== 1 ? 's' : ''} in ${albums} dated album${albums !== 1 ? 's' : ''}` +
-        (skipped ? ` (${skipped} skipped)` : ''),
+        (skipped ? ` (${skipped} skipped)` : '') +
+        leftOutNote(deletedLeftOut),
     );
   }
 }
@@ -233,9 +246,9 @@ export async function exportSav() {
 // ── Contact sheet export ──────────────────────────────────────────────────────
 
 export async function exportContactSheet() {
-  const filled = state.photos.filter((p) => !p.isEmpty);
+  const filled = photosToExport(state.photos, state.includeDeleted);
   if (filled.length === 0) {
-    showToast('No photos to export');
+    showToast(`No photos to export${leftOutNote()}`);
     return;
   }
 
@@ -286,7 +299,11 @@ export async function exportContactSheet() {
     sc.fillStyle = 'rgba(255,255,255,0.45)';
     sc.font = '11px ui-monospace, monospace';
     sc.textAlign = 'center';
-    sc.fillText(`${photo.index + 1}`, x + CELL / 2, y + CELLH + 13);
+    sc.fillText(
+      photo.status === 'deleted' ? photoLabel(photo) : `${photo.number}`,
+      x + CELL / 2,
+      y + CELLH + 13,
+    );
   }
 
   const dataUrl = sheet.toDataURL('image/png');
@@ -294,12 +311,12 @@ export async function exportContactSheet() {
 
   if (api.savePng) {
     const saved = await api.savePng(dataUrl, name);
-    if (saved) showToast(`Contact sheet saved`);
+    if (saved) showToast(`Contact sheet saved${leftOutNote()}`);
   } else {
     const a = Object.assign(document.createElement('a'), { href: dataUrl, download: name });
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
-    showToast('Contact sheet downloaded');
+    showToast(`Contact sheet downloaded${leftOutNote()}`);
   }
 }

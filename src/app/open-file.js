@@ -1,5 +1,6 @@
 import { STORAGE_KEYS, readString, writeString } from './storage.js';
 import { parseSav } from '../core/gbcam.js';
+import { countDeleted } from '../core/photo-index.js';
 import { api } from '../platform/index.js';
 import { state } from './state.js';
 import { coerceGbCamSave } from '../core/savestate.js';
@@ -7,6 +8,19 @@ import { dom } from '../ui/dom.js';
 import { setStatus, showToast } from '../ui/feedback.js';
 import { renderGrid, updateExportSelectedBtn } from '../ui/grid.js';
 import { showMainView } from '../ui/views.js';
+
+/** Status-bar summary: photos in the album, deleted or missing ones, trouble with the index. */
+function describeRoll(photos, activeCount, index) {
+  const deleted = countDeleted(photos);
+  const album = activeCount - deleted;
+  const missing = photos.filter((p) => p.status === 'missing').length;
+  let text = `${album} photo${album !== 1 ? 's' : ''} found`;
+  if (deleted > 0) text += `, ${deleted} deleted but recoverable`;
+  if (missing > 0) text += ` · ${missing} more listed by the camera but not in this file`;
+  if (index === 'backup') text += ' · photo index read from its backup copy';
+  if (index === null && activeCount > 0) text += ' · photo index unreadable, photos shown by slot';
+  return text;
+}
 
 /**
  * Load a save (or Pocket savestate) returned by the platform API into the app.
@@ -26,11 +40,13 @@ export async function loadSavFile(result) {
     );
     return;
   }
-  const { photos, activeCount, sav } = parseSav(camBuf);
+  const { photos, activeCount, index, sav } = parseSav(camBuf);
 
   state.sav = sav;
   state.photos = photos;
   state.activeCount = activeCount;
+  state.photoIndexSource = index;
+  state.includeDeleted = false;
   state.filename = name;
   state.filePath = filePath || null;
   state.selectedIndex = null;
@@ -43,7 +59,7 @@ export async function loadSavFile(result) {
   renderGrid();
   showMainView();
   updateExportSelectedBtn();
-  setStatus(`${name} — ${activeCount} photo${activeCount !== 1 ? 's' : ''} found`, true);
+  setStatus(`${name} — ${describeRoll(photos, activeCount, index)}`, true);
 }
 
 // ── Drag & drop ─────────────────────────────────────────────────────────────

@@ -14,6 +14,7 @@ import {
 } from '../app/palette-store.js';
 import { setScopedSetting } from '../app/settings.js';
 import { state } from '../app/state.js';
+import { setIncludeDeleted } from '../ui/deleted-photos.js';
 import { dom } from '../ui/dom.js';
 import { setExportScale } from '../ui/export-panel.js';
 import { loadFavPalettes, renderFavPalettes, saveFavPalettes } from '../ui/fav-palettes.js';
@@ -60,6 +61,7 @@ function applyProjectSettings(s) {
     if (dom.gifDelayVal) dom.gifDelayVal.textContent = `${s.gifDelay}ms`;
   }
   if (s.gifLoop) setGifLoop(s.gifLoop);
+  if (s.includeDeleted !== undefined) setIncludeDeleted(s.includeDeleted);
   if (s.photoSettings) state.photoSettings = s.photoSettings;
 
   // Filter order: state + accordion DOM

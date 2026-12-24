@@ -25,6 +25,7 @@ export const PROJECT_SETTING_KEYS = [
   'photoSettings',
   'photoTransforms',
   'filterOrder',
+  'includeDeleted', // absent from older projects
 ];
 
 export function bytesToBase64(bytes) {
@@ -118,6 +119,7 @@ export function parseProject(json) {
   if (!Array.isArray(raw.filterOrder) || !raw.filterOrder.every((id) => typeof id === 'string')) {
     delete settings.filterOrder;
   }
+  if (typeof raw.includeDeleted !== 'boolean') delete settings.includeDeleted;
   for (const key of ['customPalettes', 'recentPalettes', 'favPalettes']) {
     if (!Array.isArray(raw[key])) delete settings[key];
   }

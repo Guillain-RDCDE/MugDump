@@ -47,6 +47,8 @@ export const patterns = {
       return d < 20 ? 3 : d < 35 ? 2 : d < 50 ? 1 : 0;
     }),
   bands: () => fill((x) => (x >> 5) & 3),
+  /** Black but for a small light spot: under 4% of the bytes differ. */
+  dark: () => fill((x, y) => (x >= 56 && x < 72 && y >= 48 && y < 64 ? 0 : 3)),
 };
 
 function fill(fn) {
@@ -68,6 +70,55 @@ export function buildSav(slots = {}) {
     sav.set(encodePhoto(pixels), PHOTO_DATA_OFFSET + Number(idx) * SLOT_SIZE);
   }
   return sav;
+}
+
+const INDEX_OFFSET = 0x11b2;
+const INDEX_COPY_SIZE = 37;
+const MAGIC = [0x4d, 0x61, 0x67, 0x69, 0x63]; // "Magic"
+
+/**
+ * Write the camera's photo index, both copies, with valid checksums.
+ * `order` lists slot indices in album order; every other slot is marked free.
+ */
+export function writePhotoIndex(sav, order) {
+  const vector = new Uint8Array(30).fill(0xff);
+  order.forEach((slot, number) => (vector[slot] = number));
+  writeRawIndex(sav, vector);
+  return sav;
+}
+
+/** Same, from the 30 raw bytes, so a test can write a nonsensical index. */
+export function writeRawIndex(sav, vector) {
+  const sum = vector.reduce((a, v) => (a + v) & 0xff, 0x2f);
+  const xor = vector.reduce((a, v) => a ^ v, 0x15);
+  for (const copy of [0, 1]) {
+    sav.set([...vector, ...MAGIC, sum, xor], INDEX_OFFSET + copy * INDEX_COPY_SIZE);
+  }
+}
+
+/** Damage one copy of the index (0 = primary, 1 = backup) so its checksum fails. */
+export function breakIndexCopy(sav, copy) {
+  sav[INDEX_OFFSET + copy * INDEX_COPY_SIZE] ^= 0x01;
+}
+
+/** Mark a slot as written by the camera (its information block carries "Magic"). */
+export function writeSlotInfo(sav, slot) {
+  sav.set(MAGIC, PHOTO_DATA_OFFSET + slot * SLOT_SIZE + 0xf55);
+}
+
+/**
+ * A save the camera could have written: album shuffled across slots 5, 0, 9 (the
+ * last one almost black), deleted photos still in slots 2 and 12, the rest blank.
+ */
+export function indexedSav() {
+  const sav = buildSav({
+    0: patterns.checker(),
+    2: patterns.circle(),
+    5: patterns.diagonal(),
+    9: patterns.dark(),
+    12: patterns.bands(),
+  });
+  return writePhotoIndex(sav, [5, 0, 9]);
 }
 
 /** The default fixture: 4 photos in slots 0, 1, 2 and 7. */

@@ -1,5 +1,7 @@
 import { PHOTO_HEIGHT, PHOTO_WIDTH } from '../core/gbcam.js';
+import { photoLabel } from '../core/photo-index.js';
 import { getEffectiveSettings } from '../app/settings.js';
+import { photoIndicesInOrder } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { renderPhotoComplete } from '../render/photo.js';
 import { getTransform } from '../render/transform.js';
@@ -10,10 +12,10 @@ import { dom } from './dom.js';
 let _presIndex = null;
 
 export function openPresentation(index) {
-  const filled = state.photos.map((p, i) => ({ p, i })).filter((x) => !x.p.isEmpty);
+  const filled = photoIndicesInOrder();
   if (filled.length === 0) return;
 
-  _presIndex = filled.find((x) => x.i === index)?.i ?? filled[0].i;
+  _presIndex = filled.includes(index) ? index : filled[0];
   state.presentationMode = true;
   dom.presentationOverlay?.classList.remove('hidden');
   renderPresentation();
@@ -26,7 +28,7 @@ export function closePresentation() {
 }
 
 export function presentationStep(dir) {
-  const filled = state.photos.map((p, i) => i).filter((i) => !state.photos[i].isEmpty);
+  const filled = photoIndicesInOrder();
   if (filled.length === 0) return;
   const cur = filled.indexOf(_presIndex);
   const next = (cur + dir + filled.length) % filled.length;
@@ -52,7 +54,9 @@ function renderPresentation() {
   const effPres = getEffectiveSettings(_presIndex);
   renderPhotoComplete(ctx, photo, effPres, scale, _presIndex);
 
-  const filled = state.photos.filter((p) => !p.isEmpty).length;
-  const pos = state.photos.slice(0, _presIndex + 1).filter((p) => !p.isEmpty).length;
-  if (dom.presLabel) dom.presLabel.textContent = `Photo ${_presIndex + 1}  ·  ${pos} / ${filled}`;
+  const filled = photoIndicesInOrder();
+  const pos = filled.indexOf(_presIndex) + 1;
+  if (dom.presLabel) {
+    dom.presLabel.textContent = `${photoLabel(photo)}  ·  ${pos} / ${filled.length}`;
+  }
 }

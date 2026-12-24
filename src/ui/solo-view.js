@@ -1,5 +1,7 @@
 import { PHOTO_HEIGHT, PHOTO_WIDTH } from '../core/gbcam.js';
+import { photoLabel } from '../core/photo-index.js';
 import { getEffectiveSettings } from '../app/settings.js';
+import { firstPhotoIndex, photoIndicesInOrder } from '../app/photo-list.js';
 import { state } from '../app/state.js';
 import { renderPhotoComplete } from '../render/photo.js';
 import { getTransform } from '../render/transform.js';
@@ -17,7 +19,7 @@ export function enterSoloMode() {
 
   // Auto-select first non-empty photo if nothing selected
   if (state.selectedIndex === null) {
-    const first = state.photos.findIndex((p) => !p.isEmpty);
+    const first = firstPhotoIndex();
     if (first >= 0) {
       state.selectedIndex = first;
       dom.photoGrid.querySelector(`[data-index="${first}"]`)?.classList.add('selected');
@@ -61,7 +63,7 @@ export function renderSoloView(index) {
   renderPhotoComplete(ctx, photo, effSolo, SOLO_SCALE, index);
 
   // Update info strip
-  if (dom.soloLabel) dom.soloLabel.textContent = `Photo ${index + 1}`;
+  if (dom.soloLabel) dom.soloLabel.textContent = photoLabel(photo);
   if (dom.soloMeta) {
     const t = getTransform(index);
     const rotLabel = t.rotate ? ` · ${t.rotate}°` : '';
@@ -78,15 +80,12 @@ export function renderSoloView(index) {
 }
 
 export function soloStep(dir) {
-  const photos = state.photos;
-  let idx = state.selectedIndex ?? 0;
-  let tries = 0;
-  while (tries < 30) {
-    idx = (idx + dir + photos.length) % photos.length;
-    if (!photos[idx]?.isEmpty) break;
-    tries++;
-  }
-  if (photos[idx]?.isEmpty) return;
+  const filled = photoIndicesInOrder();
+  if (filled.length === 0) return;
+  const cur = filled.indexOf(state.selectedIndex);
+  // From nowhere, "next" starts at the first photo and "previous" at the last.
+  const from = cur < 0 && dir < 0 ? 0 : cur;
+  const idx = filled[(from + dir + filled.length) % filled.length];
 
   dom.photoGrid.querySelectorAll('.photo-slot').forEach((el) => el.classList.remove('selected'));
   dom.photoGrid.querySelector(`[data-index="${idx}"]`)?.classList.add('selected');

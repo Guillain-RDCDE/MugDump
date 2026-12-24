@@ -85,6 +85,10 @@
   user-select: none;
 }
 
+.filter-scope-label.hidden {
+  display: none;
+}
+
 .filter-scope-label input[type='checkbox'] {
   accent-color: var(--accent);
   cursor: pointer;

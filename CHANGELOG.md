@@ -5,6 +5,20 @@ All notable changes to MugDump. MugDump is a fork of
 the MugDump line.
 
 ## Unreleased
+- **The camera's own album.** MugDump now reads the photo index the camera keeps in the save:
+  the grid shows the album in the camera's order and numbering. Photos deleted on the camera
+  whose picture is still in the save get their own section, **Deleted, recoverable**.
+- **Changed: exports write the album only.** Export All, the contact sheet and the dated albums
+  used to write every filled slot; tick **Include deleted photos** to add the deleted ones.
+  Export All numbers its files like the camera (`gbcam_03_…`); the dated albums still number
+  theirs by position, 01, 02, 03… In both, deleted photos are named by slot
+  (`…_deleted_17…`). The choice is saved in `.gbcp` projects; older projects open as before.
+- Fixed: a very dark or very bright photo was taken for an empty slot and hidden. The
+  information block the camera writes in each slot now tells them apart, listed or not.
+- Fixed: on phones, the GitHub link covered the status bar; it shrinks to its star once a
+  save is open.
+- A photo the camera lists but an incomplete dump does not contain is shown as such. When the
+  index and its backup copy are both damaged, the photos are shown in slot order, as before.
 - **Desktop:** Electron 45 (from 30, which no longer gets security fixes) and
   electron-builder 26. The renderer stays sandboxed with context isolation and the same CSP.
 - **Desktop hardening.** `read-file` only reads a file the user opened, dropped or that

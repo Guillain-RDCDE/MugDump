@@ -5,7 +5,7 @@
  * Set PLAYWRIGHT_CHROMIUM_PATH to use a specific Chromium binary.
  */
 import JSZip from 'jszip';
-import { buildSta, defaultSav } from '../fixtures/synthetic-sav.mjs';
+import { buildSta, defaultSav, indexedSav } from '../fixtures/synthetic-sav.mjs';
 import {
   downloadBytes,
   dropFile,
@@ -214,6 +214,77 @@ expect(
 await page.click('.photo-slot[data-index="0"]');
 expect((await page.inputValue('#tone-brightness')) === '25', 'project restores tone values');
 
+// ── The camera's own album: order, deleted photos ──────────────────────────
+await dropFile(page, indexedSav(), 'ALBUM.sav');
+await page.waitForSelector('#grid-deleted-head');
+const slotOrder = (scope = page) =>
+  scope.evaluate(() =>
+    [...document.querySelectorAll('#photo-grid .photo-slot')].map((el) =>
+      Number(/** @type {HTMLElement} */ (el).dataset.index),
+    ),
+  );
+expect(
+  (await slotOrder()).join() === '5,0,9,2,12',
+  'grid shows the album in the camera order (dark photo included), then the deleted photos',
+);
+expect(
+  /3 photos found, 2 deleted but recoverable/.test(await page.textContent('#status-text')),
+  'status bar counts the deleted photos apart',
+);
+await page.click('.photo-slot[data-index="5"]');
+await page.keyboard.press('ArrowRight');
+expect(
+  (await page.locator('.photo-slot.selected[data-index="0"]').count()) === 1,
+  'arrow keys follow the album order',
+);
+const names = async (trigger) => {
+  const zip = await JSZip.loadAsync((await downloadBytes(page, trigger)).bytes);
+  return Object.keys(zip.files).map((f) => f.split('_dmg')[0]);
+};
+const exportAll = () => page.click('#btn-export-all');
+expect(
+  (await names(exportAll)).join() === 'gbcam_01,gbcam_02,gbcam_03',
+  'export-all writes the album only by default',
+);
+expect(
+  /2 deleted left out/.test(await page.textContent('#toast')),
+  'the export says what it left out',
+);
+await page.click('#grid-deleted-head .include-deleted-check');
+expect(
+  await page.isChecked('#include-deleted-row .include-deleted-check'),
+  'both "include deleted" boxes stay in step',
+);
+expect(
+  (await names(exportAll)).join() ===
+    'gbcam_01,gbcam_02,gbcam_03,gbcam_deleted_03,gbcam_deleted_13',
+  'export-all adds the deleted photos on request',
+);
+const indexedProject = await downloadBytes(page, () => page.click('#tb-save-project'));
+await dropFile(page, defaultSav(), 'GBCAMERA.sav');
+await page.waitForSelector('#grid-album-head', { state: 'detached' });
+expect(
+  (await slotOrder()).length === 30 && !(await page.isVisible('#include-deleted-row')),
+  'a save without a valid index still shows its 30 slots in slot order',
+);
+const [indexedChooser] = await Promise.all([
+  page.waitForEvent('filechooser'),
+  page.click('#tb-open-project'),
+]);
+await indexedChooser.setFiles({
+  name: indexedProject.name,
+  mimeType: 'application/json',
+  buffer: indexedProject.bytes,
+});
+await page.waitForSelector('#grid-deleted-head');
+await page.waitForFunction(() =>
+  /Project loaded/.test(document.querySelector('#toast').textContent),
+);
+expect(
+  await page.isChecked('#grid-deleted-head .include-deleted-check'),
+  'a project remembers the "include deleted" choice',
+);
+
 // ── Dated albums from savestates ──────────────────────────────────────────
 await page.click('#btn-home');
 await page.waitForSelector('#welcome:not(.hidden)');
@@ -243,6 +314,27 @@ expect(
   `album folders are dated (${albumFiles[0]})`,
 );
 expect(!albumFiles.some((f) => f.startsWith('2026-08')), 'the August savestate was filtered out');
+
+await page.fill('#album-date-filter', '');
+const developIndexed = async () => {
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.click('#btn-develop-albums'),
+  ]);
+  const [download] = await Promise.all([
+    downloadBytes(page, () => Promise.resolve()),
+    chooser.setFiles({
+      name: '20260704_120000_Play Cartridge.sta',
+      mimeType: 'application/octet-stream',
+      buffer: Buffer.from(buildSta(indexedSav())),
+    }),
+  ]);
+  const zip = await JSZip.loadAsync(download.bytes);
+  return Object.keys(zip.files).filter((f) => f.endsWith('.png')).length;
+};
+expect((await developIndexed()) === 3, 'a dated album holds the camera album only by default');
+await page.check('#album-include-deleted');
+expect((await developIndexed()) === 5, 'and the deleted photos on request');
 
 // ── Persistence across reload ─────────────────────────────────────────────
 await page.click('#theme-toggle');

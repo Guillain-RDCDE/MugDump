@@ -1,6 +1,7 @@
 import { bounceSequence } from '../core/gif.js';
 import { PALETTES } from '../data/palettes/index.js';
 import { PHOTO_HEIGHT, PHOTO_WIDTH, renderToCanvas } from '../core/gbcam.js';
+import { photoLabel } from '../core/photo-index.js';
 import { getEffectiveSettings } from '../app/settings.js';
 import { state } from '../app/state.js';
 import { applyActiveEffects } from '../render/effects/index.js';
@@ -381,7 +382,7 @@ export function updateGifPreview() {
 
     const palLabel = frameObj.paletteId ? ` · ${pal?.name}` : '';
     if (infoEl) {
-      infoEl.textContent = `Frame ${n + 1}/${frames.length} · Photo ${frameObj.photoIndex + 1}${palLabel}${loopLabel}`;
+      infoEl.textContent = `Frame ${n + 1}/${frames.length} · ${photoLabel(photo)}${palLabel}${loopLabel}`;
     }
     frameIdx++;
   }

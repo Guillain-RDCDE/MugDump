@@ -1,8 +1,11 @@
 import { PHOTO_HEIGHT, PHOTO_WIDTH } from '../core/gbcam.js';
+import { orderPhotos } from '../core/photo-index.js';
+import { photoIndicesInOrder } from '../app/photo-list.js';
 import { getEffectiveSettings, hasPhotoOverride } from '../app/settings.js';
 import { state } from '../app/state.js';
 import { pushUndo } from '../app/undo.js';
 import { THUMB_SCALE, renderPhotoComplete } from '../render/photo.js';
+import { syncIncludeDeletedUI } from './deleted-photos.js';
 import { dom } from './dom.js';
 import { updateFilterUI } from './effects-actions.js';
 import { showToast } from './feedback.js';
@@ -52,53 +55,117 @@ export function clearEdits() {
 
 // ── Grid ────────────────────────────────────────────────────────────────────
 
+const photoCount = (n) => `${n} photo${n !== 1 ? 's' : ''}`;
+
+/** Full-width heading of a grid section; `hint` is plain text. */
+function createSectionHead(id, title, hint) {
+  const head = document.createElement('div');
+  head.className = 'grid-section-head';
+  head.id = id;
+  const label = document.createElement('div');
+  label.className = 'ctrl-label';
+  label.textContent = title;
+  const text = document.createElement('div');
+  text.className = 'grid-section-hint';
+  text.textContent = hint;
+  head.append(label, text);
+  return head;
+}
+
+/** The album as the camera numbers it, then the deleted photos whose picture is still there. */
+function renderAlbumSections() {
+  const ordered = orderPhotos(state.photos);
+  const album = ordered.filter((p) => p.number !== null);
+  const deleted = ordered.filter((p) => p.status === 'deleted');
+  const missing = album.filter((p) => p.status === 'missing').length;
+  const empty = ordered.length - album.length - deleted.length;
+
+  const hints = [
+    album.length > 0
+      ? `${photoCount(album.length)}, in the camera's own order`
+      : 'the camera lists no photo',
+  ];
+  if (missing > 0) hints.push(`${missing} of them not in this file, which looks incomplete`);
+  // In an incomplete file a blank slot may just be one that was not dumped.
+  if (empty > 0 && missing === 0) hints.push(`${empty} empty slot${empty !== 1 ? 's' : ''}`);
+  dom.photoGrid.append(
+    createSectionHead('grid-album-head', 'Album', hints.join(' · ')),
+    ...album.map(createSlot),
+  );
+
+  if (deleted.length === 0) return;
+  const head = createSectionHead(
+    'grid-deleted-head',
+    'Deleted, recoverable',
+    `${photoCount(deleted.length)} the camera no longer lists. The picture stays in the save ` +
+      'until a new shot takes its slot. Exports leave deleted photos out unless you include them.',
+  );
+  const option = document.createElement('label');
+  option.className = 'filter-scope-label';
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.className = 'include-deleted-check';
+  option.append(check, 'Include deleted photos in exports');
+  head.appendChild(option);
+  dom.photoGrid.append(head, ...deleted.map(createSlot));
+}
+
+function createSlot(photo) {
+  const slot = document.createElement('div');
+  slot.className = 'photo-slot' + (photo.isEmpty ? ' empty' : '');
+  slot.dataset.index = photo.index;
+
+  // Slot number badge
+  const num = document.createElement('span');
+  num.className = 'slot-num';
+  num.textContent =
+    photo.status === 'deleted'
+      ? `slot ${photo.index + 1}`
+      : String(photo.number ?? photo.index + 1).padStart(2, '0');
+  slot.appendChild(num);
+
+  if (photo.isEmpty) {
+    const placeholder = document.createElement('div');
+    placeholder.className = 'empty-placeholder';
+    placeholder.textContent = photo.status === 'missing' ? 'not in this file' : '—';
+    slot.appendChild(placeholder);
+  } else {
+    // Canvas thumbnail — rendered at THUMB_SCALE (4×) for filter clarity
+    const canvas = document.createElement('canvas');
+    const effThumb = getEffectiveSettings(photo.index);
+    const hasBorderThumb = effThumb.borderEnabled && effThumb.borderId;
+    canvas.width = (hasBorderThumb ? 160 : PHOTO_WIDTH) * THUMB_SCALE;
+    canvas.height = (hasBorderThumb ? 144 : PHOTO_HEIGHT) * THUMB_SCALE;
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    renderPhotoComplete(ctx, photo, effThumb, THUMB_SCALE, photo.index);
+    slot.appendChild(canvas);
+
+    // GIF selection (invisible div for event delegation; frame number via data attr)
+    const check = document.createElement('div');
+    check.className = 'gif-check';
+    check.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleGifSelection(photo.index, slot);
+    });
+    slot.appendChild(check);
+
+    slot.addEventListener('click', (e) => selectPhoto(photo.index, e));
+    slot.addEventListener('dblclick', (e) => {
+      selectPhoto(photo.index, e);
+      enterSoloMode();
+    });
+  }
+  return slot;
+}
+
 export function renderGrid() {
   dom.photoGrid.innerHTML = '';
 
-  for (const photo of state.photos) {
-    const slot = document.createElement('div');
-    slot.className = 'photo-slot' + (photo.isEmpty ? ' empty' : '');
-    slot.dataset.index = photo.index;
-
-    // Slot number badge
-    const num = document.createElement('span');
-    num.className = 'slot-num';
-    num.textContent = String(photo.index + 1).padStart(2, '0');
-    slot.appendChild(num);
-
-    if (photo.isEmpty) {
-      const placeholder = document.createElement('div');
-      placeholder.className = 'empty-placeholder';
-      placeholder.textContent = '—';
-      slot.appendChild(placeholder);
-    } else {
-      // Canvas thumbnail — rendered at THUMB_SCALE (4×) for filter clarity
-      const canvas = document.createElement('canvas');
-      const effThumb = getEffectiveSettings(photo.index);
-      const hasBorderThumb = effThumb.borderEnabled && effThumb.borderId;
-      canvas.width = (hasBorderThumb ? 160 : PHOTO_WIDTH) * THUMB_SCALE;
-      canvas.height = (hasBorderThumb ? 144 : PHOTO_HEIGHT) * THUMB_SCALE;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
-      renderPhotoComplete(ctx, photo, effThumb, THUMB_SCALE, photo.index);
-      slot.appendChild(canvas);
-
-      // GIF selection (invisible div for event delegation; frame number via data attr)
-      const check = document.createElement('div');
-      check.className = 'gif-check';
-      check.addEventListener('click', (e) => {
-        e.stopPropagation();
-        toggleGifSelection(photo.index, slot);
-      });
-      slot.appendChild(check);
-
-      slot.addEventListener('click', (e) => selectPhoto(photo.index, e));
-      slot.addEventListener('dblclick', (e) => {
-        selectPhoto(photo.index, e);
-        enterSoloMode();
-      });
-    }
-
-    dom.photoGrid.appendChild(slot);
+  // Without a readable index there is no album to tell apart: one flat grid, by slot.
+  if (state.photoIndexSource === null) {
+    for (const photo of state.photos) dom.photoGrid.appendChild(createSlot(photo));
+  } else {
+    renderAlbumSections();
   }
 
   // Apply selected state
@@ -121,6 +188,7 @@ export function renderGrid() {
     if (el) el.classList.add('selected-for-gif');
   }
   updateGifFrameNumbers();
+  syncIncludeDeletedUI();
 }
 
 // ── Repaint helpers ──────────────────────────────────────────────────────────
@@ -232,11 +300,13 @@ export function selectPhoto(index, event) {
   if (!photo || photo.isEmpty) return;
 
   if (event?.shiftKey && state.lastSelectedIndex !== null) {
-    // Range select: add all non-empty photos between lastSelectedIndex and index
-    const lo = Math.min(state.lastSelectedIndex, index);
-    const hi = Math.max(state.lastSelectedIndex, index);
-    for (let i = lo; i <= hi; i++) {
-      if (state.photos[i] && !state.photos[i].isEmpty) state.selectedPhotos.add(i);
+    // Range select: add all photos shown between lastSelectedIndex and index
+    const order = photoIndicesInOrder();
+    const to = order.indexOf(index);
+    const last = order.indexOf(state.lastSelectedIndex);
+    const from = last < 0 ? to : last; // -1: that photo belonged to another save
+    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) {
+      state.selectedPhotos.add(order[i]);
     }
     state.selectedIndex = index;
   } else if (event?.metaKey || event?.ctrlKey) {

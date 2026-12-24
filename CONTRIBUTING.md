@@ -38,7 +38,7 @@ them pixel for pixel (instructions at the top of `capture.mjs`).
 
 | You want to… | Look in |
 | --- | --- |
-| change how saves are decoded or `.sta` savestates are found | `src/core/gbcam.js`, `src/core/savestate.js` (+ `tests/unit/`) |
+| change how saves are decoded, how the camera's photo index is read or `.sta` savestates are found | `src/core/gbcam.js`, `src/core/photo-index.js`, `src/core/savestate.js` (+ `tests/unit/`) |
 | add or tweak a visual effect | `src/data/filter-defs.js` (controls + defaults), `src/render/effects/<id>.js` (pixels) and the registry in `src/render/effects/index.js` |
 | add palettes | `src/data/palettes/` (`base.js` for curated sets, `extended.js` for packs) |
 | change a panel or dialog | the matching module in `src/ui/` and the markup in `src/index.html` |

@@ -185,6 +185,28 @@
   color: var(--accent);
   border-color: var(--accent);
 }
+/* Phones: with a save open, only the star stays, clear of the status bar's text. */
+@media (max-width: 600px) {
+  #app.has-file #repo-link {
+    right: 8px;
+    bottom: 2px;
+    padding: 2px 7px;
+    font-size: 0;
+  }
+  #app.has-file #repo-link::before {
+    content: '★';
+    font-size: 11px;
+  }
+  #app.has-file #statusbar {
+    height: auto;
+    min-height: 24px;
+    padding: 4px 44px 4px 16px;
+  }
+  #app.has-file #statusbar .status-text {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
 
 /* ── Palette grid section headers (All Palettes, grouped by category) ───────── */
 .pgrid-section-header {

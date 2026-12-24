@@ -27,6 +27,7 @@ const settings = {
   photoSettings: { 2: { paletteId: 'pocket', activeFilters: ['crt'] } },
   photoTransforms: { 0: { rotate: 90, flipH: false, flipV: true } },
   filterOrder: ['crt', 'noise'],
+  includeDeleted: true,
   // not part of the format — must be dropped
   selectedIndex: 4,
   sav: 'never',
@@ -97,6 +98,7 @@ test('a version-1 file written by MugDump 0.10 still opens', () => {
   assert.deepEqual(Object.keys(project.settings.photoSettings), ['7']);
   assert.equal(project.settings.photoSettings[7].brightness, 30);
   assert.deepEqual(project.settings.recentPalettes, ['dmg']);
+  assert.equal(project.settings.includeDeleted, undefined);
 });
 
 test('malformed input is rejected with a clear message', () => {
@@ -125,6 +127,7 @@ test('garbage settings are dropped rather than crashing', () => {
       photoTransforms: { x: 1, 3: null, 5: { rotate: 90 } },
       filterOrder: [1, 2],
       favPalettes: 'dmg',
+      includeDeleted: 'yes',
     },
   });
   const { settings } = parseProject(json);
@@ -132,4 +135,5 @@ test('garbage settings are dropped rather than crashing', () => {
   assert.deepEqual(settings.photoTransforms, { 5: { rotate: 90 } });
   assert.equal(settings.filterOrder, undefined);
   assert.equal(settings.favPalettes, undefined);
+  assert.equal(settings.includeDeleted, undefined);
 });

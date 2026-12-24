@@ -17,6 +17,9 @@
   font-size: 11px;
   color: var(--text-3);
   flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 #statusbar .status-dot {
